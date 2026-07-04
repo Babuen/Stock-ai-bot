@@ -1,0 +1,109 @@
+/* Base styles for the floating button container */
+.floating-ai-button {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 9999;
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, #2563eb, #7c3aed);
+  box-shadow: 0 12px 35px rgba(37, 99, 235, 0.35);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  transition: transform 0.2s ease-out, box-shadow 0.2s ease-out;
+  animation: pulse 3s infinite ease-in-out;
+}
+
+/* Keyboard focus ring for accessibility */
+.floating-ai-button:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 4px rgba(59, 130, 246, 0.5);
+}
+
+/* Idle pulse animation */
+@keyframes pulse {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.03);
+  }
+}
+
+/* Hover state: lift, scale, and increase shadow */
+.floating-ai-button:hover {
+  transform: scale(1.08) translateY(-4px);
+  box-shadow: 0 16px 45px rgba(37, 99, 235, 0.45);
+  animation-play-state: paused; /* Pause idle animation on hover */
+}
+
+/* Icon styles */
+.floating-ai-button-icon {
+  width: 30px;
+  height: 30px;
+  color: white;
+}
+
+/* Tooltip styles */
+.floating-ai-tooltip {
+  position: absolute;
+  right: calc(100% + 12px);
+  top: 50%;
+  transform: translateY(-50%) scale(0.95);
+  padding: 6px 12px;
+  background-color: #1f2937; /* bg-gray-800 */
+  color: #f9fafb; /* text-gray-50 */
+  border-radius: 6px;
+  font-size: 0.875rem;
+  font-weight: 500;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease-in-out, transform 0.2s ease-in-out;
+}
+
+/* Show tooltip on hover */
+.floating-ai-button:hover .floating-ai-tooltip {
+  opacity: 1;
+  transform: translateY(-50%) scale(1);
+}
+
+/* --- Responsive Design --- */
+
+/* Tablet */
+@media (max-width: 768px) {
+  .floating-ai-button {
+    width: 60px;
+    height: 60px;
+    right: 20px;
+    bottom: 20px;
+  }
+
+  .floating-ai-button-icon {
+    width: 28px;
+    height: 28px;
+  }
+}
+
+/* Mobile */
+@media (max-width: 480px) {
+  .floating-ai-button {
+    width: 56px;
+    height: 56px;
+    right: 16px;
+    bottom: 16px;
+  }
+
+  .floating-ai-button-icon {
+    width: 26px;
+    height: 26px;
+  }
+
+  .floating-ai-tooltip {
+    display: none; /* Hide tooltip on mobile for a cleaner experience */
+  }
+}
