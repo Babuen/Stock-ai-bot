@@ -10,7 +10,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(135deg, #2563eb, #7c3aed);
+  background: linear-gradient(135deg, #0839a3, #7c3aed);
   box-shadow: 0 12px 35px rgba(37, 99, 235, 0.35);
   border: 1px solid rgba(255, 255, 255, 0.2);
   transition: transform 0.2s ease-out, box-shadow 0.2s ease-out;
