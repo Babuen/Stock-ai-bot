@@ -9,18 +9,20 @@ https://docs.djangoproject.com/en/6.0/topics/settings/
 For the full list of settings and their values, see
 https://docs.djangoproject.com/en/6.0/ref/settings/
 """
-from datetime import timedelta
+import os
 from pathlib import Path
 
 from dotenv import load_dotenv
+
 load_dotenv()
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 
-# Quick-start development settings - unsuitable for production
-# See https://docs.djangoproject.com/en/6.0/howto/deployment/checklist/
+# ---------------------------------------------------------------------------
+# Security
+# ---------------------------------------------------------------------------
 
 # SECURITY WARNING: keep the secret key used in production secret!
 SECRET_KEY = 'django-insecure-70tr2^+x-*(=t^%mt1a5bbrygdbfsszz7i%izv&aolc#acn(#^'
@@ -31,7 +33,9 @@ DEBUG = True
 ALLOWED_HOSTS = []
 
 
+# ---------------------------------------------------------------------------
 # Application definition
+# ---------------------------------------------------------------------------
 
 INSTALLED_APPS = [
     'django.contrib.admin',
@@ -78,10 +82,9 @@ TEMPLATES = [
 WSGI_APPLICATION = 'config.wsgi.application'
 
 
+# ---------------------------------------------------------------------------
 # Database
-# https://docs.djangoproject.com/en/6.0/ref/settings/#databases
-
-import os
+# ---------------------------------------------------------------------------
 
 DATABASES = {
     'default': {
@@ -91,29 +94,86 @@ DATABASES = {
         'PASSWORD': os.getenv('DB_PASSWORD'),
         'HOST': os.getenv('DB_HOST'),
         'PORT': os.getenv('DB_PORT'),
+        # CONN_MAX_AGE is intentionally omitted here.
+        # Database connection pooling will be optimized as a
+        # dedicated bottleneck in a future pass.
     }
 }
 
+
+# ---------------------------------------------------------------------------
+# Cache backend
+# ---------------------------------------------------------------------------
+# No CACHES setting is defined here.  Django's default is LocMemCache:
+#   django.core.cache.backends.locmem.LocMemCache
+#
+# LocMemCache is appropriate for the current development phase:
+#   - Zero infrastructure requirements (no Redis server needed)
+#   - Thread-safe within a single process
+#   - All three caching improvements (TTLs, stampede guard, stock list
+#     caching) work identically with LocMemCache via the backend-agnostic
+#     Django cache API.
+#
+# Planned future upgrade path (dedicated infrastructure pass):
+#   Step 1: pip install django-redis redis
+#   Step 2: Add to this file:
+#       CACHES = {
+#           'default': {
+#               'BACKEND': 'django_redis.cache.RedisCache',
+#               'LOCATION': os.getenv('REDIS_URL', 'redis://127.0.0.1:6379/1'),
+#           }
+#       }
+#   services.py requires zero modification — the cache API is backend-agnostic.
+
+
+# ---------------------------------------------------------------------------
+# Cache TTL constants
+# ---------------------------------------------------------------------------
+# Read by services.py via getattr(settings, 'SETTING_NAME', default).
+# Each data type has a different TTL matched to how frequently it changes.
+#
+#   STOCK_CACHE_TIMEOUT      = 300 s  (5 min)
+#       Live price and change_percent update every second during market
+#       hours. 5 minutes balances freshness with Yahoo Finance API load.
+#       Consistent with industry norms for delayed-quote dashboards.
+#
+#   HISTORY_CACHE_TIMEOUT    = 3600 s (1 hour)
+#       Daily OHLCV bars change only once per trading day at market close.
+#       The previous 300 s TTL caused 12x more Yahoo Finance history
+#       fetches per hour than necessary. 1 hour eliminates redundant calls
+#       while keeping chart data current for the entire trading session.
+#
+#   ANALYSIS_CACHE_TIMEOUT   = 3600 s (1 hour)
+#       Gemini AI analysis costs money (API call) and takes 2-5 s to
+#       generate. Fundamental metrics (PE ratio, market cap, sector trend)
+#       change on the scale of days, not minutes. 1 hour is conservative
+#       and materially reduces Gemini API spend without surfacing stale data.
+#
+#   STOCK_LIST_CACHE_TIMEOUT = 300 s  (5 min)
+#       The active Stock table (symbol, name, sector) is administrator-
+#       managed and changes rarely. Caching the DB query result eliminates
+#       20+ repeated DB round-trips on every cold dashboard load.
+#       5 minutes matches the stock-detail TTL for consistent refresh cycles.
+# ---------------------------------------------------------------------------
+STOCK_CACHE_TIMEOUT      = 300    # seconds — live price / change_percent
+HISTORY_CACHE_TIMEOUT    = 3_600  # seconds — daily price history charts
+ANALYSIS_CACHE_TIMEOUT   = 3_600  # seconds — Gemini AI analysis results
+STOCK_LIST_CACHE_TIMEOUT = 300    # seconds — active stock list from DB
+
+
+# ---------------------------------------------------------------------------
 # Internationalization
-# https://docs.djangoproject.com/en/6.0/topics/i18n/
+# ---------------------------------------------------------------------------
 
 LANGUAGE_CODE = 'en-us'
-
 TIME_ZONE = 'UTC'
-
 USE_I18N = True
-
 USE_TZ = True
 
 
-# Static files (CSS, JavaScript, Images)
-# https://docs.djangoproject.com/en/6.0/howto/static-files/
+# ---------------------------------------------------------------------------
+# Static files
+# ---------------------------------------------------------------------------
 
 STATIC_URL = 'static/'
 CORS_ALLOW_ALL_ORIGINS = True
-
-
-from dotenv import load_dotenv
-import os
-
-load_dotenv()

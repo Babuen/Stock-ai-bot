@@ -5,6 +5,7 @@ import logging
 
 from google import genai
 
+from django.core.cache import cache
 from rest_framework import status
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.response import Response
@@ -19,6 +20,9 @@ from .services import (
     get_stock_data,
     get_stock_history,
 )
+from .intent_engine import detect_intent, STOCK_COMPARISON, SINGLE_STOCK_ANALYSIS
+from .market_intelligence import execute_backend_analysis
+from .prompt_builder import build_gemini_prompt
 
 logger = logging.getLogger(__name__)
 
@@ -94,99 +98,44 @@ class StockChatView(APIView):
                 raise StockDataError("GEMINI_API_KEY is not configured on the server.")
             client = genai.Client(api_key=api_key)
 
+            # 1. Detect stock entities in user message
             detected_stocks = find_stocks_in_message(message)
             logger.info("Detected stocks for message '%s': %s", message, [s.symbol for s in detected_stocks])
 
-            is_comparison_intent = (
-                "COMPARE" in message.upper()
-                or " VS " in message.upper()
-            )
+            # 2. Intent Detection
+            intent_data = detect_intent(message, detected_stocks)
+            intent = intent_data["intent"]
+            params = intent_data["params"]
+            logger.info("Detected Intent: %s, Params: %s", intent, params)
 
-            if is_comparison_intent and len(detected_stocks) >= 2:
-                stock1 = detected_stocks[0]
-                stock2 = detected_stocks[1]
+            # 3. Backend Analysis
+            analysis_result = execute_backend_analysis(intent, params, detected_stocks)
 
-                stock1_data = get_stock_data(stock1.symbol)
-                stock2_data = get_stock_data(stock2.symbol)
+            # 4. Prompt Builder
+            prompt = build_gemini_prompt(message, analysis_result)
 
-                prompt = f"""
-Compare these two stocks.
-
-Stock 1:
-{json.dumps(stock1_data, indent=2)}
-
-Stock 2:
-{json.dumps(stock2_data, indent=2)}
-
-Compare:
-- Market Cap
-- PE Ratio
-- Current Price
-- Strengths
-- Risks
-- Long-term outlook
-
-Give a final verdict.
-
-Educational information only.
-"""
-
-                response = _generate_gemini_content_with_retry(client, prompt)
-
-                answer = response.text if response else \
-                    "⚠️ AI service is currently busy. Please try again in a minute."
-
-                return Response(
-                    {
-                        "answer": answer,
-                        "comparison": True,
-                        "stocks": [
-                            stock1.symbol,
-                            stock2.symbol,
-                        ],
-                    }
-                )
-
-            # --- General Question & Analysis Logic ---
-            stock_context = ""
-            if detected_stocks:
-                stock_data_list = []
-                try:
-                    # Fetch data for all detected stocks to provide context
-                    for stock in detected_stocks:
-                        stock_data_list.append(get_stock_data(stock.symbol))
-                
-                except StockDataError as exc:
-                    logger.warning("Could not fetch some stock data for chat context: %s", exc)
-                    # Continue with any data that was fetched
-                
-                if stock_data_list:
-                    stock_context = f"Context - Live Stock Data:\n{json.dumps(stock_data_list, indent=2)}\n"
-
-            prompt = f"""
-You are an AI Stock Market Assistant.
-
-You must only answer questions related to stocks, investing, finance, and market concepts.
-If the user asks about anything else, politely decline.
-
-{stock_context}
-User Question:
-{message}
-
-Use the provided live stock data to answer the question.
-This is for educational purposes only, not financial advice.
-"""
-
+            # 5. Gemini Explanation
             response = _generate_gemini_content_with_retry(client, prompt)
-
             answer = response.text if response else \
                 "⚠️ AI service is currently busy. Please try again in a minute."
+
+            # 6. Formatted Response
+            stocks_list = []
+            is_comparison = (intent == STOCK_COMPARISON)
+            if intent == STOCK_COMPARISON:
+                stocks_list = [s.get("symbol") for s in analysis_result.get("stocks", []) if s.get("symbol")]
+            elif intent == SINGLE_STOCK_ANALYSIS and analysis_result.get("stock"):
+                stocks_list = [analysis_result["stock"].get("symbol")]
+            elif detected_stocks:
+                stocks_list = [s.symbol for s in detected_stocks]
 
             return Response(
                 {
                     "answer": answer,
-                    "stocks_detected": [s.symbol for s in detected_stocks],
-                    "comparison": False,
+                    "intent": intent,
+                    "comparison": is_comparison,
+                    "stocks": stocks_list,
+                    "backend_analysis": analysis_result
                 }
             )
         
@@ -224,12 +173,24 @@ class StockListView(APIView):
     """
 
     def get(self, request):
-        queryset = get_active_stocks()
-
-        if (
+        is_paginated = (
             "page" in request.query_params
             or "page_size" in request.query_params
-        ):
+        )
+
+        # ------------------------------------------------------------------
+        # Full-response caching for standard dashboard load (no pagination):
+        # ------------------------------------------------------------------
+        if not is_paginated:
+            cache_key = "dashboard:list"
+            cached_data = cache.get(cache_key)
+            if cached_data is not None:
+                logger.debug("StockListView cache hit for %s.", cache_key)
+                return Response(cached_data)
+
+        queryset = get_active_stocks()
+
+        if is_paginated:
             paginator = StockPagination()
 
             page = paginator.paginate_queryset(
@@ -242,7 +203,9 @@ class StockListView(APIView):
                 get_multiple_stocks(page)
             )
 
-        return Response(get_multiple_stocks(queryset))
+        data = get_multiple_stocks(queryset)
+        cache.set("dashboard:list", data, 60)
+        return Response(data)
 
 
 class StockHistoryView(APIView):
