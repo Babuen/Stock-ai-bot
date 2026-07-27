@@ -10,6 +10,8 @@ import "./App.css";
 function AppContent() {
   const location = useLocation();
   const showHeader = location.pathname !== '/ai-chat';
+  const isAIChat = location.pathname === '/ai-chat';
+  const isHeatmap = location.pathname === '/heatmap';
 
   return (
     <>
@@ -23,7 +25,7 @@ function AppContent() {
           </nav>
         </header>
       )}
-      <main>
+      <main className={isAIChat ? "main-ai-chat" : isHeatmap ? "main-full-width" : "app-shell"}>
         <Routes>
           <Route path="/" element={<DashboardPage />} />
           <Route path="/heatmap" element={<HeatmapPage />} />

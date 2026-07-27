@@ -14,7 +14,7 @@ const ChatMessages = ({ messages, isLoading }) => {
   }, [messages, isLoading]);
 
   return (
-    <div className="flex-1 overflow-y-auto p-4 md:p-6">
+    <div className="flex-1 overflow-y-auto p-4 md:p-6 chat-messages-scroll">
       {messages.map((msg, index) => (
         <ChatMessage key={index} message={msg} />
       ))}
